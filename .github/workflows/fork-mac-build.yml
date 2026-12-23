@@ -25,7 +25,13 @@ concurrency:
 
 jobs:
   mac:
-    runs-on: macos-latest
+    # Two runner types, because Apple Silicon runners are often short of
+    # capacity. Either one builds both the Apple Silicon and Intel dmg.
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -47,12 +53,12 @@ jobs:
       - name: Upload Mac Apple Silicon dmg
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: Actual-mac-arm64.dmg
+          name: Actual-mac-arm64-dmg-from-${{ matrix.runner }}
           if-no-files-found: warn
           path: packages/desktop-electron/dist/Actual-mac-arm64.dmg
       - name: Upload Mac Intel dmg
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: Actual-mac-x64.dmg
+          name: Actual-mac-x64-dmg-from-${{ matrix.runner }}
           if-no-files-found: warn
           path: packages/desktop-electron/dist/Actual-mac-x64.dmg
