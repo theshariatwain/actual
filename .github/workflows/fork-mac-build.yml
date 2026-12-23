@@ -1,0 +1,58 @@
+name: Mac build (fork)
+
+# Builds unsigned Mac .dmg files of this fork on GitHub's Mac runners.
+# Download them from the run's "Artifacts" section.
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CI: true
+
+on:
+  push:
+    branches:
+      - transfer-matching
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Python setuptools for native modules
+        run: |
+          python3 -m venv .venv
+          source .venv/bin/activate
+          python3 -m pip install setuptools
+      - name: Set up environment
+        uses: ./.github/actions/setup
+        with:
+          download-translations: 'false'
+      - name: Build Electron
+        run: |
+          source .venv/bin/activate
+          ./bin/package-electron --skip-translations
+      - name: Upload Mac Apple Silicon dmg
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: Actual-mac-arm64.dmg
+          if-no-files-found: warn
+          path: packages/desktop-electron/dist/Actual-mac-arm64.dmg
+      - name: Upload Mac Intel dmg
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: Actual-mac-x64.dmg
+          if-no-files-found: warn
+          path: packages/desktop-electron/dist/Actual-mac-x64.dmg
