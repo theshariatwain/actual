@@ -12,6 +12,7 @@ import { closeModal } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
 
 import { EditSyncAccount } from './banksync/EditSyncAccount';
+import { FindTransfersModal } from './modals/FindTransfersModal';
 import { AccountAutocompleteModal } from './modals/AccountAutocompleteModal';
 import { AccountGroupAutocompleteModal } from './modals/AccountGroupAutocompleteModal';
 import { AccountGroupMenuModal } from './modals/AccountGroupMenuModal';
@@ -208,6 +209,9 @@ export function Modals() {
 
         case 'edit-rule':
           return <EditRuleModal key={key} {...modal.options} />;
+
+        case 'find-transfers':
+          return <FindTransfersModal key={key} />;
 
         case 'merge-unused-payees':
           return <MergeUnusedPayeesModal key={key} {...modal.options} />;

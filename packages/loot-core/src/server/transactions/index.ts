@@ -8,6 +8,7 @@ import type { Diff } from '#shared/util';
 import type { PayeeEntity, TransactionEntity } from '#types/models';
 
 import * as rules from './transaction-rules';
+import { resetTransferClaims } from './find-transfers';
 import * as transfer from './transfer';
 
 async function idsWithChildren(ids: string[]) {
@@ -165,7 +166,7 @@ export async function batchUpdateTransactions({
       ).filter(Boolean);
 
       await Promise.all(allDeleted.map(t => transfer.onDelete(t)));
-    });
+    }).finally(resetTransferClaims);
   }
 
   if (learnCategories) {

@@ -1,6 +1,12 @@
 // @ts-strict-ignore
 import * as db from '#server/db';
 
+import {
+  claimForTransfer,
+  findTransferPartners,
+  isClaimedForTransfer,
+  linkLoadedPair,
+} from './find-transfers';
 import { runRules } from './transaction-rules';
 
 async function getPayee(acct) {
@@ -53,6 +59,48 @@ export async function addTransfer(transaction, transferredAccount) {
     return null;
   }
 
+  // Another transaction in this batch is already linking to this one.
+  if (isClaimedForTransfer(transaction.id)) {
+    return null;
+  }
+
+  // On an imported transaction, a transfer payee that points at its own
+  // account (usually from a rule such as "John Smith -> Transfer: Savings"
+  // running on the Savings side) would make a transfer from an account to
+  // itself. Instead, link it to its unambiguous other side if one exists, or
+  // leave it as an ordinary transaction so the other side can link to it
+  // later.
+  const isImported = !!(transaction.imported_id || transaction.imported_payee);
+  if (transferredAccount === transaction.account && isImported) {
+    const partners = await findTransferPartners(transaction, null);
+    if (isClaimedForTransfer(transaction.id)) {
+      return null;
+    }
+    if (partners.length === 1) {
+      return linkToPartner(transaction, partners[0]);
+    }
+
+    const payee = await payeeFromImportedName(transaction);
+    if (isClaimedForTransfer(transaction.id)) {
+      return null;
+    }
+    await db.updateTransaction({ id: transaction.id, payee });
+    return { id: transaction.id, payee };
+  }
+
+  // If the other side was already imported, link to it instead of creating
+  // a duplicate of it.
+  const [partner] = await findTransferPartners(
+    transaction,
+    transferredAccount,
+  );
+  if (isClaimedForTransfer(transaction.id)) {
+    return null;
+  }
+  if (partner) {
+    return linkToPartner(transaction, partner);
+  }
+
   const { id: fromPayee } = await db.first<Pick<db.DbPayee, 'id'>>(
     'SELECT id FROM payees WHERE transfer_acct = ?',
     [transaction.account],
@@ -90,6 +138,29 @@ export async function addTransfer(transaction, transferredAccount) {
     transfer_id: id,
     ...(categoryCleared ? { category: null } : {}),
   };
+}
+
+async function linkToPartner(transaction, partner) {
+  claimForTransfer(transaction.id, partner.id);
+  const { payeeForA, clearA } = await linkLoadedPair(
+    { ...transaction, transfer_id: null },
+    partner,
+  );
+  return {
+    id: transaction.id,
+    transfer_id: partner.id,
+    payee: payeeForA,
+    ...(clearA ? { category: null } : {}),
+  };
+}
+
+async function payeeFromImportedName(transaction) {
+  const name = transaction.imported_payee?.trim();
+  if (!name) {
+    return null;
+  }
+  const existing = await db.getPayeeByName(name);
+  return existing ? existing.id : db.insertPayee({ name });
 }
 
 export async function removeTransfer(transaction) {

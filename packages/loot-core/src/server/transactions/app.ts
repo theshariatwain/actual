@@ -15,6 +15,11 @@ import type {
 import { exportQueryToCSV, exportToCSV } from './export/export-to-csv';
 import { parseFile } from './import/parse-file';
 import type { ParseFileOptions } from './import/parse-file';
+import {
+  dismissTransferCandidate,
+  findTransferCandidates,
+  linkTransferCandidates,
+} from './find-transfers';
 import { mergeTransactions } from './merge';
 
 import { batchUpdateTransactions } from '.';
@@ -29,6 +34,9 @@ export type TransactionHandlers = {
   'transactions-export': typeof exportTransactions;
   'transactions-export-query': typeof exportTransactionsQuery;
   'transactions-merge': typeof mergeTransactions;
+  'transactions-find-transfers': typeof findTransferCandidates;
+  'transactions-link-transfers': typeof linkTransferCandidates;
+  'transactions-dismiss-transfer': typeof dismissTransferCandidate;
   'get-earliest-transaction': typeof getEarliestTransaction;
   'get-latest-transaction': typeof getLatestTransaction;
 };
@@ -157,6 +165,15 @@ app.method(
   mutator(undoable(handleBatchUpdateTransactions)),
 );
 app.method('transactions-merge', mutator(undoable(mergeTransactions)));
+app.method('transactions-find-transfers', findTransferCandidates);
+app.method(
+  'transactions-link-transfers',
+  mutator(undoable(linkTransferCandidates)),
+);
+app.method(
+  'transactions-dismiss-transfer',
+  mutator(undoable(dismissTransferCandidate)),
+);
 
 app.method('transaction-add', mutator(addTransaction));
 app.method('transaction-update', mutator(updateTransaction));

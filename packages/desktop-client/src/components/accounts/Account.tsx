@@ -92,7 +92,10 @@ import { pagedQuery } from '#queries/pagedQuery';
 import type { PagedQuery } from '#queries/pagedQuery';
 import { useDispatch, useSelector } from '#redux';
 import type { AppDispatch } from '#redux/store';
-import { updateNewTransactions } from '#transactions/transactionsSlice';
+import {
+  clearNewTransactions,
+  updateNewTransactions,
+} from '#transactions/transactionsSlice';
 
 import { AccountEmptyMessage } from './AccountEmptyMessage';
 import { AccountHeader } from './Header';
@@ -920,7 +923,8 @@ class AccountInternal extends PureComponent<
       | 'toggle-reconciled'
       | 'toggle-net-worth-chart'
       | 'manage-columns'
-      | 'account-group',
+      | 'account-group'
+      | 'find-transfers',
   ) => {
     const accountId = this.props.accountId!;
     const account = this.props.accounts.find(
@@ -973,6 +977,11 @@ class AccountInternal extends PureComponent<
         break;
       case 'reopen':
         this.props.onReopenAccount(accountId);
+        break;
+      case 'find-transfers':
+        this.props.dispatch(
+          pushModal({ modal: { name: 'find-transfers' } }),
+        );
         break;
       case 'export':
         const accountName = this.getAccountTitle(account, accountId);
@@ -1255,6 +1264,9 @@ class AccountInternal extends PureComponent<
       name,
       ids,
       onSuccess: updatedIds => {
+        this.props.dispatch(
+          clearNewTransactions({ ids: [...ids, ...updatedIds] }),
+        );
         void this.refetchTransactions();
 
         if (this.table.current) {
@@ -1529,6 +1541,7 @@ class AccountInternal extends PureComponent<
 
   onSetTransfer = async (ids: string[]) => {
     this.setState({ workingHard: true });
+    this.props.dispatch(clearNewTransactions({ ids }));
     await this.props.onSetTransfer(
       ids,
       this.props.payees,

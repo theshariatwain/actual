@@ -141,6 +141,9 @@ export type Modal =
       };
     }
   | {
+      name: 'find-transfers';
+    }
+  | {
       name: 'merge-unused-payees';
       options: {
         payeeIds: string[];

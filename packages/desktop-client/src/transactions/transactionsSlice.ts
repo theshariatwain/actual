@@ -27,6 +27,10 @@ type UpdateNewTransactionsPayload = {
   id: TransactionEntity['id'];
 };
 
+type ClearNewTransactionsPayload = {
+  ids: Array<TransactionEntity['id']>;
+};
+
 type SetLastTransactionPayload = {
   transaction: TransactionEntity;
 };
@@ -58,6 +62,20 @@ const transactionsSlice = createSlice({
         id => id !== action.payload.id,
       );
     },
+    // Imported transactions are shown in bold until they are edited. Bulk
+    // edits (such as setting a category on many rows) clear them all.
+    clearNewTransactions(
+      state,
+      action: PayloadAction<ClearNewTransactionsPayload>,
+    ) {
+      const ids = new Set(action.payload.ids);
+      state.newTransactions = state.newTransactions.filter(
+        id => !ids.has(id),
+      );
+      state.matchedTransactions = state.matchedTransactions.filter(
+        id => !ids.has(id),
+      );
+    },
     setLastTransaction(
       state,
       action: PayloadAction<SetLastTransactionPayload>,
@@ -75,5 +93,10 @@ export const actions = {
   ...transactionsSlice.actions,
 };
 
-export const { setNewTransactions, updateNewTransactions, setLastTransaction } =
+export const {
+  setNewTransactions,
+  updateNewTransactions,
+  clearNewTransactions,
+  setLastTransaction,
+} =
   transactionsSlice.actions;

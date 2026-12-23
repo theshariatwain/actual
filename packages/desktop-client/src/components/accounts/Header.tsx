@@ -540,6 +540,10 @@ export function AccountHeader({
                           : []),
                         { name: 'export', text: t('Export') },
                         {
+                          name: 'find-transfers',
+                          text: t('Find transfers'),
+                        },
+                        {
                           name: 'toggle-net-worth-chart',
                           text: showNetWorthChart
                             ? t('Hide balance chart')
@@ -742,7 +746,8 @@ type AccountMenuProps = {
       | 'toggle-reconciled'
       | 'toggle-net-worth-chart'
       | 'manage-columns'
-      | 'account-group',
+      | 'account-group'
+      | 'find-transfers',
   ) => void;
 };
 
@@ -793,6 +798,7 @@ function AccountMenu({
             : t('Show reconciled transactions'),
         },
         { name: 'export', text: t('Export') },
+        { name: 'find-transfers', text: t('Find transfers') },
         ...(account && !account.closed
           ? canSync
             ? [
