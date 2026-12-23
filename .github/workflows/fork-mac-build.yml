@@ -24,6 +24,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  runner-check:
+    # Quick Linux job: shows whether this account gets GitHub runners at all.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "Linux runner available"
+
   mac:
     # Two runner types, because Apple Silicon runners are often short of
     # capacity. Either one builds both the Apple Silicon and Intel dmg.
