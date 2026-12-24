@@ -1,6 +1,7 @@
 // @ts-strict-ignore
 import * as db from '#server/db';
 
+import { payeeFromImportedName } from './check-transfers';
 import {
   claimForTransfer,
   findTransferPartners,
@@ -152,15 +153,6 @@ async function linkToPartner(transaction, partner) {
     payee: payeeForA,
     ...(clearA ? { category: null } : {}),
   };
-}
-
-async function payeeFromImportedName(transaction) {
-  const name = transaction.imported_payee?.trim();
-  if (!name) {
-    return null;
-  }
-  const existing = await db.getPayeeByName(name);
-  return existing ? existing.id : db.insertPayee({ name });
 }
 
 export async function removeTransfer(transaction) {

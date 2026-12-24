@@ -924,7 +924,8 @@ class AccountInternal extends PureComponent<
       | 'toggle-net-worth-chart'
       | 'manage-columns'
       | 'account-group'
-      | 'find-transfers',
+      | 'find-transfers'
+      | 'check-transfers',
   ) => {
     const accountId = this.props.accountId!;
     const account = this.props.accounts.find(
@@ -981,6 +982,13 @@ class AccountInternal extends PureComponent<
       case 'find-transfers':
         this.props.dispatch(
           pushModal({ modal: { name: 'find-transfers' } }),
+        );
+        break;
+      case 'check-transfers':
+        this.props.dispatch(
+          pushModal({
+            modal: { name: 'find-transfers', options: { tab: 'check' } },
+          }),
         );
         break;
       case 'export':

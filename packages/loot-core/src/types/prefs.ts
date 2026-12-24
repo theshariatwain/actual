@@ -41,6 +41,7 @@ export type SyncedPrefs = Partial<
     | 'sync-transfer-date'
     // JSON list of transaction-id pairs the user said are not transfers
     | 'transfer-finder-dismissed'
+    | 'transfer-check-dismissed'
     // Number of minutes between automatic bank syncs. '0' (or unset) disables
     // automatic syncing.
     | 'bank-sync-interval'

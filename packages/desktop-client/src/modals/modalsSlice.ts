@@ -142,6 +142,9 @@ export type Modal =
     }
   | {
       name: 'find-transfers';
+      options?: {
+        tab?: 'find' | 'check';
+      };
     }
   | {
       name: 'merge-unused-payees';

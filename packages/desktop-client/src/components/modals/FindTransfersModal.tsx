@@ -10,6 +10,7 @@ import { send } from '@actual-app/core/platform/client/connection';
 import * as monthUtils from '@actual-app/core/shared/months';
 
 import { Information } from '#components/alerts';
+import { CheckTransfersPanel } from '#components/modals/CheckTransfersPanel';
 import { Modal, ModalCloseButton, ModalHeader } from '#components/common/Modal';
 import { FinancialText } from '#components/FinancialText';
 import { Checkbox } from '#components/forms';
@@ -23,12 +24,20 @@ type Candidate = Awaited<
 
 const WINDOW_OPTIONS = [2, 5, 10] as const;
 
-export function FindTransfersModal() {
+type FindTransfersModalProps = {
+  tab?: 'find' | 'check';
+};
+
+export function FindTransfersModal({
+  tab: initialTab = 'find',
+}: FindTransfersModalProps) {
   const { t } = useTranslation();
   const format = useFormat();
   const locale = useLocale();
   const dateFormat = useDateFormat() || 'MM/dd/yyyy';
 
+  const [tab, setTab] = useState<'find' | 'check'>(initialTab);
+  const [isCheckLoading, setIsCheckLoading] = useState(false);
   const [maxDays, setMaxDays] = useState<number>(5);
   const [candidates, setCandidates] = useState<Candidate[] | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -106,15 +115,39 @@ export function FindTransfersModal() {
   return (
     <Modal
       name="find-transfers"
-      isLoading={candidates === null || isWorking}
+      isLoading={
+        tab === 'find' ? candidates === null || isWorking : isCheckLoading
+      }
       containerProps={{ style: { width: 760, maxWidth: '95vw' } }}
     >
       {({ state }) => (
         <>
           <ModalHeader
-            title={t('Find transfers')}
+            title={tab === 'find' ? t('Find transfers') : t('Check transfers')}
             rightContent={<ModalCloseButton onPress={() => state.close()} />}
           />
+          <View
+            style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}
+          >
+            <Button
+              variant={tab === 'find' ? 'primary' : 'normal'}
+              onPress={() => setTab('find')}
+            >
+              <Trans>Find unlinked pairs</Trans>
+            </Button>
+            <Button
+              variant={tab === 'check' ? 'primary' : 'normal'}
+              onPress={() => setTab('check')}
+            >
+              <Trans>Check existing transfers</Trans>
+            </Button>
+          </View>
+          {tab === 'check' ? (
+            <CheckTransfersPanel
+              onClose={() => state.close()}
+              onLoadingChange={setIsCheckLoading}
+            />
+          ) : (
           <View style={{ gap: 12 }}>
             <Information>
               <Trans>
@@ -246,6 +279,7 @@ export function FindTransfersModal() {
               </Button>
             </View>
           </View>
+          )}
         </>
       )}
     </Modal>

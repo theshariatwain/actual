@@ -211,7 +211,7 @@ export function Modals() {
           return <EditRuleModal key={key} {...modal.options} />;
 
         case 'find-transfers':
-          return <FindTransfersModal key={key} />;
+          return <FindTransfersModal key={key} {...modal.options} />;
 
         case 'merge-unused-payees':
           return <MergeUnusedPayeesModal key={key} {...modal.options} />;

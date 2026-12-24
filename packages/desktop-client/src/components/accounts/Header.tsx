@@ -544,6 +544,10 @@ export function AccountHeader({
                           text: t('Find transfers'),
                         },
                         {
+                          name: 'check-transfers',
+                          text: t('Check transfers'),
+                        },
+                        {
                           name: 'toggle-net-worth-chart',
                           text: showNetWorthChart
                             ? t('Hide balance chart')
@@ -747,7 +751,8 @@ type AccountMenuProps = {
       | 'toggle-net-worth-chart'
       | 'manage-columns'
       | 'account-group'
-      | 'find-transfers',
+      | 'find-transfers'
+      | 'check-transfers',
   ) => void;
 };
 
@@ -799,6 +804,7 @@ function AccountMenu({
         },
         { name: 'export', text: t('Export') },
         { name: 'find-transfers', text: t('Find transfers') },
+        { name: 'check-transfers', text: t('Check transfers') },
         ...(account && !account.closed
           ? canSync
             ? [

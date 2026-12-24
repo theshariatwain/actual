@@ -12,6 +12,11 @@ import type {
   TransactionEntity,
 } from '#types/models';
 
+import {
+  checkTransfers,
+  dismissTransferProblem,
+  fixTransferProblem,
+} from './check-transfers';
 import { exportQueryToCSV, exportToCSV } from './export/export-to-csv';
 import { parseFile } from './import/parse-file';
 import type { ParseFileOptions } from './import/parse-file';
@@ -37,6 +42,9 @@ export type TransactionHandlers = {
   'transactions-find-transfers': typeof findTransferCandidates;
   'transactions-link-transfers': typeof linkTransferCandidates;
   'transactions-dismiss-transfer': typeof dismissTransferCandidate;
+  'transactions-check-transfers': typeof checkTransfers;
+  'transactions-fix-transfer-problem': typeof fixTransferProblem;
+  'transactions-dismiss-transfer-problem': typeof dismissTransferProblem;
   'get-earliest-transaction': typeof getEarliestTransaction;
   'get-latest-transaction': typeof getLatestTransaction;
 };
@@ -173,6 +181,15 @@ app.method(
 app.method(
   'transactions-dismiss-transfer',
   mutator(undoable(dismissTransferCandidate)),
+);
+app.method('transactions-check-transfers', checkTransfers);
+app.method(
+  'transactions-fix-transfer-problem',
+  mutator(undoable(fixTransferProblem)),
+);
+app.method(
+  'transactions-dismiss-transfer-problem',
+  mutator(undoable(dismissTransferProblem)),
 );
 
 app.method('transaction-add', mutator(addTransaction));
