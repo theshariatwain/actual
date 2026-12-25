@@ -1,0 +1,32 @@
+{
+  "name": "homevault",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Obsidian-style Markdown vault, served from your own always-on machine",
+  "type": "module",
+  "engines": {
+    "node": ">=20.13"
+  },
+  "scripts": {
+    "build": "node scripts/build.js",
+    "setup": "node server/cli.js setup",
+    "start": "node server/cli.js start",
+    "service": "node server/cli.js service",
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-markdown": "^6.5.3",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/search": "^6.7.3",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.5",
+    "@lezer/highlight": "^1.2.5",
+    "d3-force": "^3.0.1",
+    "dompurify": "^3.5.2",
+    "esbuild": "^0.28.2",
+    "markdown-it": "^15.2.1",
+    "markdown-it-footnote": "^4.1.0"
+  }
+}
