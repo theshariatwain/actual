@@ -10,7 +10,12 @@ import { send } from '@actual-app/core/platform/client/connection';
 import * as monthUtils from '@actual-app/core/shared/months';
 
 import { Information } from '#components/alerts';
-import { FinancialText } from '#components/FinancialText';
+import {
+  BankDescriptions,
+  TransferGroupRows,
+  TransferRowsProviders,
+  useTransferRowData,
+} from '#components/modals/TransferGroupRows';
 import { useDateFormat } from '#hooks/useDateFormat';
 import { useFormat } from '#hooks/useFormat';
 import { useLocale } from '#hooks/useLocale';
@@ -19,7 +24,6 @@ type Problem = Awaited<
   ReturnType<typeof send<'transactions-check-transfers'>>
 >[number];
 type Fix = Problem['fixes'][number];
-type Side = Problem['transaction'];
 
 type CheckTransfersPanelProps = {
   onClose: () => void;
@@ -38,6 +42,11 @@ export function CheckTransfersPanel({
   const [problems, setProblems] = useState<Problem[] | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const rowData = useTransferRowData(
+    (problems ?? []).flatMap(p =>
+      p.other ? [p.transaction.id, p.other.id] : [p.transaction.id],
+    ),
+  );
 
   async function load() {
     onLoadingChange(true);
@@ -68,10 +77,6 @@ export function CheckTransfersPanel({
 
   function formatDay(date: string) {
     return monthUtils.format(date, dateFormat, locale);
-  }
-
-  function describe(side: Side) {
-    return side.imported_payee || side.notes || '';
   }
 
   function fixDoneMessage(fix: Fix) {
@@ -188,30 +193,6 @@ export function CheckTransfersPanel({
     }
   }
 
-  function renderSide(side: Side) {
-    return (
-      <View
-        style={{ flexDirection: 'row', gap: 8, fontSize: 12, minWidth: 0 }}
-      >
-        <Text style={{ width: 90, flexShrink: 0 }}>{side.account_name}</Text>
-        <Text style={{ width: 80, flexShrink: 0 }}>{formatDay(side.date)}</Text>
-        <FinancialText style={{ width: 80, flexShrink: 0, textAlign: 'right' }}>
-          {format(side.amount, 'financial')}
-        </FinancialText>
-        <Text
-          style={{
-            color: theme.pageTextSubdued,
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          {describe(side)}
-        </Text>
-      </View>
-    );
-  }
-
   return (
     <View style={{ gap: 12 }}>
       <Information>
@@ -235,33 +216,35 @@ export function CheckTransfersPanel({
       )}
 
       {problems && problems.length > 0 && (
+        <TransferRowsProviders>
         <View
           role="list"
-          style={{
-            maxHeight: '55vh',
-            overflow: 'auto',
-            border: `1px solid ${theme.tableBorder}`,
-            borderRadius: 4,
-          }}
+          style={{ maxHeight: '60vh', overflow: 'auto', gap: 10 }}
         >
           {problems.map(problem => (
             <View
               role="listitem"
               key={problem.key}
               style={{
+                flexShrink: 0,
                 gap: 6,
                 padding: '10px 12px',
-                borderBottom: `1px solid ${theme.tableBorder}`,
+                border: `1px solid ${theme.tableBorder}`,
+                borderRadius: 4,
               }}
             >
               <Text style={{ fontWeight: 600 }}>{title(problem)}</Text>
               <Text style={{ fontSize: 12, color: theme.pageTextSubdued }}>
                 {explanation(problem)}
               </Text>
-              <View style={{ gap: 2 }}>
-                {renderSide(problem.transaction)}
-                {problem.other && renderSide(problem.other)}
-              </View>
+              <TransferGroupRows
+                ids={[problem.transaction.id, problem.other?.id]}
+                data={rowData}
+              />
+              <BankDescriptions
+                sides={[problem.transaction, problem.other]}
+                formatDay={formatDay}
+              />
               <View
                 style={{
                   flexDirection: 'row',
@@ -286,6 +269,7 @@ export function CheckTransfersPanel({
             </View>
           ))}
         </View>
+        </TransferRowsProviders>
       )}
 
       <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>

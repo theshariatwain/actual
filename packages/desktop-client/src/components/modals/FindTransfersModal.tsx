@@ -14,6 +14,12 @@ import { CheckTransfersPanel } from '#components/modals/CheckTransfersPanel';
 import { Modal, ModalCloseButton, ModalHeader } from '#components/common/Modal';
 import { FinancialText } from '#components/FinancialText';
 import { Checkbox } from '#components/forms';
+import {
+  BankDescriptions,
+  TransferGroupRows,
+  TransferRowsProviders,
+  useTransferRowData,
+} from '#components/modals/TransferGroupRows';
 import { useDateFormat } from '#hooks/useDateFormat';
 import { useFormat } from '#hooks/useFormat';
 import { useLocale } from '#hooks/useLocale';
@@ -43,6 +49,11 @@ export function FindTransfersModal({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [isWorking, setIsWorking] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const rowData = useTransferRowData(
+    tab === 'find' && candidates
+      ? candidates.flatMap(c => [c.from.id, c.to.id])
+      : [],
+  );
 
   async function load(days: number) {
     setCandidates(null);
@@ -108,17 +119,13 @@ export function FindTransfersModal({
     return monthUtils.format(date, dateFormat, locale);
   }
 
-  function describe(side: Candidate['from']) {
-    return side.imported_payee || side.payee_name || side.notes || '';
-  }
-
   return (
     <Modal
       name="find-transfers"
       isLoading={
         tab === 'find' ? candidates === null || isWorking : isCheckLoading
       }
-      containerProps={{ style: { width: 760, maxWidth: '95vw' } }}
+      containerProps={{ style: { width: 1100, maxWidth: '95vw' } }}
     >
       {({ state }) => (
         <>
@@ -187,77 +194,102 @@ export function FindTransfersModal({
             )}
 
             {candidates && candidates.length > 0 && (
-              <View
-                role="list"
-                style={{
-                  maxHeight: '50vh',
-                  overflow: 'auto',
-                  border: `1px solid ${theme.tableBorder}`,
-                  borderRadius: 4,
-                }}
-              >
-                {candidates.map(candidate => {
-                  const key = keyOf(candidate);
-                  return (
-                    <View
-                      role="listitem"
-                      key={key}
-                      style={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        gap: 10,
-                        padding: '8px 10px',
-                        borderBottom: `1px solid ${theme.tableBorder}`,
-                      }}
-                    >
-                      <Checkbox
-                        checked={selected.has(key)}
-                        onChange={() => toggle(key)}
-                        aria-label={t('Link this pair')}
-                      />
-                      <View style={{ flex: 1, gap: 2 }}>
-                        <Text>
-                          <Text style={{ fontWeight: 600 }}>
-                            {candidate.from.account_name}
-                          </Text>{' '}
-                          → {' '}
-                          <Text style={{ fontWeight: 600 }}>
-                            {candidate.to.account_name}
-                          </Text>
-                        </Text>
-                        <Text
-                          style={{ fontSize: 12, color: theme.pageTextSubdued }}
-                        >
-                          {formatDay(candidate.from.date)}{' '}
-                          {describe(candidate.from)}
-                          {'  ·  '}
-                          {formatDay(candidate.to.date)}{' '}
-                          {describe(candidate.to)}
-                        </Text>
-                        {candidate.alternatives > 0 && (
-                          <Text
-                            style={{ fontSize: 12, color: theme.warningText }}
-                          >
-                            {t(
-                              'Best guess: {{count}} other transactions could also match.',
-                              { count: candidate.alternatives },
-                            )}
-                          </Text>
-                        )}
-                      </View>
-                      <FinancialText style={{ fontWeight: 600 }}>
-                        {format(candidate.to.amount, 'financial')}
-                      </FinancialText>
-                      <Button
-                        variant="bare"
-                        onPress={() => void onDismiss(candidate)}
+              <TransferRowsProviders>
+                <View
+                  role="list"
+                  style={{ maxHeight: '60vh', overflow: 'auto', gap: 10 }}
+                >
+                  {candidates.map(candidate => {
+                    const key = keyOf(candidate);
+                    return (
+                      <View
+                        role="listitem"
+                        key={key}
+                        style={{
+                          flexShrink: 0,
+                          gap: 6,
+                          padding: '8px 10px',
+                          border: `1px solid ${theme.tableBorder}`,
+                          borderRadius: 4,
+                          backgroundColor: selected.has(key)
+                            ? theme.tableRowBackgroundHighlight
+                            : undefined,
+                        }}
                       >
-                        <Trans>Not a transfer</Trans>
-                      </Button>
-                    </View>
-                  );
-                })}
-              </View>
+                        <View
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: 10,
+                          }}
+                        >
+                          <Checkbox
+                            checked={selected.has(key)}
+                            onChange={() => toggle(key)}
+                            aria-label={t('Link this pair')}
+                          />
+                          <View style={{ flex: 1, gap: 2 }}>
+                            <Text>
+                              <Text style={{ fontWeight: 600 }}>
+                                {candidate.from.account_name}
+                              </Text>{' '}
+                              → {' '}
+                              <Text style={{ fontWeight: 600 }}>
+                                {candidate.to.account_name}
+                              </Text>{' '}
+                              <FinancialText style={{ fontWeight: 600 }}>
+                                {format(candidate.to.amount, 'financial')}
+                              </FinancialText>
+                              <Text
+                                style={{
+                                  fontSize: 12,
+                                  color: theme.pageTextSubdued,
+                                }}
+                              >
+                                {'  ·  '}
+                                {candidate.dayDifference === 0
+                                  ? t('same day')
+                                  : candidate.dayDifference === 1
+                                    ? t('1 day apart')
+                                    : t('{{count}} days apart', {
+                                        count: candidate.dayDifference,
+                                      })}
+                              </Text>
+                            </Text>
+                            {candidate.alternatives > 0 && (
+                              <Text
+                                style={{
+                                  fontSize: 12,
+                                  color: theme.warningText,
+                                }}
+                              >
+                                {t(
+                                  'Best guess: {{count}} other transactions could also match.',
+                                  { count: candidate.alternatives },
+                                )}
+                              </Text>
+                            )}
+                          </View>
+                          <Button
+                            variant="bare"
+                            onPress={() => void onDismiss(candidate)}
+                          >
+                            <Trans>Not a transfer</Trans>
+                          </Button>
+                        </View>
+                        <TransferGroupRows
+                          ids={[candidate.from.id, candidate.to.id]}
+                          data={rowData}
+                        />
+                        <BankDescriptions
+                          sides={[candidate.from, candidate.to]}
+                          formatDay={formatDay}
+                        />
+                      </View>
+                    );
+                  })}
+                </View>
+              </TransferRowsProviders>
             )}
 
             <View

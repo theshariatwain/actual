@@ -11,9 +11,8 @@ env:
   CI: true
 
 on:
-  push:
-    branches:
-      - transfer-matching
+  # Manual only: GitHub never assigned this account a Mac runner, so builds
+  # are done on a Mac with mac-build/build-actual-mac.sh instead.
   workflow_dispatch:
 
 permissions:
