@@ -4,6 +4,7 @@
 // creating any new transactions.
 import * as monthUtils from '#shared/months';
 import * as db from '#server/db';
+import { withMutatorContext } from '#server/mutators';
 
 export const DISMISSED_PREF_ID = 'transfer-finder-dismissed';
 export const DEFAULT_MAX_DAYS = 5;
@@ -279,9 +280,26 @@ export async function dismissTransferCandidate({
 }) {
   const dismissed = await getDismissed();
   dismissed.add(pairKey(fromId, toId));
+  await saveDismissedList(DISMISSED_PREF_ID, dismissed);
+}
+
+// Saves a list of dismissed keys in the preferences table. Undo can only put
+// back an earlier value of a preference, not remove the row (preferences have
+// no tombstone column), so the first save creates the row empty outside undo
+// tracking. Undoing a dismissal then restores the earlier list.
+export async function saveDismissedList(prefId: string, keys: Set<string>) {
+  const existing = await db.first<Pick<db.DbPreference, 'id'>>(
+    'SELECT id FROM preferences WHERE id = ?',
+    [prefId],
+  );
+  if (!existing) {
+    await withMutatorContext({ undoListening: false }, () =>
+      db.update('preferences', { id: prefId, value: '[]' }),
+    );
+  }
   await db.update('preferences', {
-    id: DISMISSED_PREF_ID,
-    value: JSON.stringify([...dismissed]),
+    id: prefId,
+    value: JSON.stringify([...keys]),
   });
 }
 

@@ -17,6 +17,7 @@ import {
   AUTO_LINK_MAX_DAYS,
   findTransferPartners,
   linkLoadedPair,
+  saveDismissedList,
 } from './find-transfers';
 import { mergeTransactions } from './merge';
 
@@ -562,8 +563,5 @@ export async function fixTransferProblem({
 export async function dismissTransferProblem({ key }: { key: string }) {
   const dismissed = await getDismissed();
   dismissed.add(key);
-  await db.update('preferences', {
-    id: CHECK_DISMISSED_PREF_ID,
-    value: JSON.stringify([...dismissed]),
-  });
+  await saveDismissedList(CHECK_DISMISSED_PREF_ID, dismissed);
 }
