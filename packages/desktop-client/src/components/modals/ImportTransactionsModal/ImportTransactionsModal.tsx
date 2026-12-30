@@ -227,6 +227,7 @@ export function ImportTransactionsModal({
   const [loadingState, setLoadingState] = useState<
     null | 'parsing' | 'importing'
   >('parsing');
+  const [isPreviewPending, setIsPreviewPending] = useState(false);
   const [error, setError] = useState<{
     parsed: boolean;
     message: string;
@@ -472,6 +473,12 @@ export function ImportTransactionsModal({
         }
 
         setParsedTransactions(transactions as ImportTransaction[]);
+        // Set together with the parsed transactions, so the table never looks
+        // empty between parsing and previewing.
+        setIsPreviewPending(transactions.length > 0);
+        if (transactions.length === 0) {
+          setTransactions([]);
+        }
       }
 
       setLoadingState(null);
@@ -823,6 +830,8 @@ export function ImportTransactionsModal({
   const importPreviewTransactions = useImportPreviewTransactionsMutation();
 
   const onImportPreview = useEffectEvent(async () => {
+    setIsPreviewPending(true);
+
     // Filter by start date before preview and deduplication
     const isPreParsed = isOfxFile(filetype) || isCamtFile(filetype);
     const filteredTransactions = filterByStartDate(
@@ -902,6 +911,7 @@ export function ImportTransactionsModal({
 
           setTransactions(previewTransactions);
         },
+        onSettled: () => setIsPreviewPending(false),
       },
     );
   });
@@ -914,7 +924,7 @@ export function ImportTransactionsModal({
     void onImportPreview();
   }, [
     loadingState,
-    parsedTransactions.length,
+    parsedTransactions,
     startDate,
     fieldMappings,
     parseDateFormat,
@@ -990,6 +1000,10 @@ export function ImportTransactionsModal({
 
               {/* @ts-expect-error - ImportTransaction is not a TableItem */}
               <TableWithNavigator<ImportTransaction>
+                loading={
+                  (loadingState === 'parsing' || isPreviewPending) &&
+                  transactions.length === 0
+                }
                 items={transactions.filter(
                   trans =>
                     !trans.isMatchedTransaction ||
@@ -1397,7 +1411,7 @@ export function ImportTransactionsModal({
                   <ButtonWithLoading
                     variant="primary"
                     autoFocus
-                    isDisabled={count === 0}
+                    isDisabled={count === 0 || isPreviewPending}
                     isLoading={loadingState === 'importing'}
                     onPress={() => {
                       void onImport(() => state.close());
