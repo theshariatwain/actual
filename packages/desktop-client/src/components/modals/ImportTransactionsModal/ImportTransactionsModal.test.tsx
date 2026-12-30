@@ -1,6 +1,12 @@
 import { send } from '@actual-app/core/platform/client/connection';
 import type { ParseFileOptions } from '@actual-app/core/server/transactions/import/parse-file';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -29,9 +35,10 @@ vi.mock('#hooks/useDateFormat', () => ({
   useDateFormat: () => 'MM/dd/yyyy',
 }));
 
+const { previewMutate } = vi.hoisted(() => ({ previewMutate: vi.fn() }));
 vi.mock('#accounts', () => ({
   useImportPreviewTransactionsMutation: () => ({
-    mutate: vi.fn((_args, { onSuccess }) => onSuccess?.([])),
+    mutate: previewMutate,
     mutateAsync: vi.fn().mockResolvedValue({ added: [], updated: [] }),
   }),
   useImportTransactionsMutation: () => ({
@@ -54,6 +61,10 @@ describe('ImportTransactionsModal', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    previewMutate.mockImplementation((_args, { onSuccess, onSettled }) => {
+      onSuccess?.([]);
+      onSettled?.();
+    });
     window.Actual = {
       ...window.Actual,
       openFileDialog: mockOpenFileDialog,
@@ -240,6 +251,86 @@ describe('ImportTransactionsModal', () => {
           },
         }),
       );
+    });
+  });
+
+  describe('while the import preview is pending', () => {
+    const ofxTransaction = {
+      amount: -10,
+      date: '2026-01-01',
+      payee_name: 'Store',
+      imported_payee: 'Store',
+      notes: null,
+    };
+
+    function renderOfxImport() {
+      render(
+        <TestProviders>
+          <ImportTransactionsModal
+            filename="initial.ofx"
+            accountId="acc1"
+            onImported={vi.fn()}
+          />
+        </TestProviders>,
+      );
+    }
+
+    it('does not claim that the file has no transactions', async () => {
+      previewMutate.mockImplementation(() => undefined);
+      vi.mocked(send).mockResolvedValue({
+        errors: [],
+        transactions: [ofxTransaction],
+      });
+
+      renderOfxImport();
+      await waitFor(() => expect(previewMutate).toHaveBeenCalledTimes(1));
+
+      expect(
+        screen.queryByText('No transactions found'),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: /import 0 transactions/i }),
+      ).toBeDisabled();
+
+      const [, { onSuccess, onSettled }] = previewMutate.mock.calls[0];
+      act(() => {
+        onSuccess([]);
+        onSettled();
+      });
+
+      expect(
+        screen.getByRole('button', { name: /import 1 transactions/i }),
+      ).toBeEnabled();
+    });
+
+    it('blocks importing outdated rows while the preview is refreshed', async () => {
+      vi.mocked(send).mockImplementation(async () => ({
+        errors: [],
+        transactions: [{ ...ofxTransaction }],
+      }));
+
+      renderOfxImport();
+      const importButton = await screen.findByRole('button', {
+        name: /import 1 transactions/i,
+      });
+      expect(importButton).toBeEnabled();
+
+      previewMutate.mockImplementation(() => undefined);
+      fireEvent.click(screen.getByLabelText('Swap Payee and Memo'));
+      await waitFor(() => expect(previewMutate).toHaveBeenCalledTimes(2));
+
+      expect(importButton).toBeDisabled();
+    });
+
+    it('still reports a file that really has no transactions', async () => {
+      vi.mocked(send).mockResolvedValue({ errors: [], transactions: [] });
+
+      renderOfxImport();
+
+      expect(
+        await screen.findByText('No transactions found'),
+      ).toBeInTheDocument();
+      expect(previewMutate).not.toHaveBeenCalled();
     });
   });
 
