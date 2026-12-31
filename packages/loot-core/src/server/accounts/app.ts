@@ -1798,6 +1798,7 @@ async function importTransactions({
         defaultCleared: opts?.defaultCleared,
         reimportDeleted: opts?.reimportDeleted,
         payeeNameNormalization,
+        allowReusedIds: opts?.allowReusedIds,
       },
     );
     return {
