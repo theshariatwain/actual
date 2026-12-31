@@ -20,6 +20,7 @@ import {
   reconcileTransactions,
   simpleFinBatchSync,
 } from './sync';
+import type { ReconcileTransactionsOptions } from './sync';
 
 vi.mock('#shared/months', async () => ({
   ...(await vi.importActual('#shared/months')),
@@ -689,6 +690,158 @@ describe('Account sync', () => {
       'bank-A',
       'bank-B',
     ]);
+  });
+
+  describe('when a bank reuses an ID in imported files', () => {
+    const purchase = {
+      date: '2024-04-05',
+      amount: -5000,
+      payee_name: 'Overseas Shop',
+      imported_id: 'reused',
+    };
+    const fee = {
+      ...purchase,
+      amount: -150,
+      payee_name: 'Transaction Fee',
+    };
+
+    function importFile(
+      acctId: string,
+      transactions: unknown[],
+      opts: ReconcileTransactionsOptions = {},
+    ) {
+      return reconcileTransactions(acctId, transactions, {
+        ...opts,
+        allowReusedIds: true,
+      });
+    }
+
+    async function getAmounts() {
+      return (await getAllTransactions())
+        .filter(t => !t.tombstone)
+        .map(t => t.amount)
+        .sort((a, b) => a - b);
+    }
+
+    test.each([
+      ['a different amount and payee', fee],
+      [
+        'a different amount and date',
+        { ...purchase, amount: -700, date: '2024-04-06' },
+      ],
+      ['a date weeks away', { ...purchase, date: '2024-05-05' }],
+    ])('adds a later transaction with %s', async (_name, other) => {
+      const { id } = await prepareDatabase();
+      await importFile(id, [purchase]);
+      const { added } = await importFile(id, [other]);
+      expect(added).toHaveLength(1);
+
+      const again = await importFile(id, [other, purchase]);
+      expect(again).toMatchObject({ added: [], updated: [] });
+    });
+
+    test.each([
+      ['purchase first', [purchase, fee]],
+      ['fee first', [fee, purchase]],
+    ])(
+      'adds the missing one when both are in a file (%s)',
+      async (_n, file) => {
+        const { id } = await prepareDatabase();
+        await importFile(id, [purchase]);
+
+        const preview = await importFile(id, file, {
+          isPreview: true,
+        });
+        expect(preview.updatedPreview).toHaveLength(1);
+        expect(preview.updatedPreview[0]).toMatchObject({
+          transaction: { amount: -5000 },
+          ignored: true,
+        });
+
+        await importFile(id, file);
+        await importFile(id, file);
+        expect(await getAmounts()).toEqual([-5000, -150]);
+      },
+    );
+
+    test('adds a same-day transaction that only differs in amount', async () => {
+      const { id } = await prepareDatabase();
+      const other = { ...purchase, amount: -700 };
+      await importFile(id, [purchase]);
+      await importFile(id, [other, purchase]);
+      expect(await getAmounts()).toEqual([-5000, -700]);
+    });
+
+    test('recovers after an earlier import overwrote the imported payee', async () => {
+      const { id } = await prepareDatabase();
+      const { added } = await importFile(id, [purchase]);
+      await db.updateTransaction({
+        id: added[0],
+        imported_payee: 'Transaction Fee',
+      });
+
+      await importFile(id, [fee, purchase]);
+      expect(
+        (await getAllTransactions()).map(t => [t.amount, t.imported_payee]),
+      ).toEqual([
+        [-150, 'Transaction Fee'],
+        [-5000, 'Overseas Shop'],
+      ]);
+    });
+
+    test.each([
+      ['amount', { amount: -4000 }],
+      ['date', { date: '2024-04-08' }],
+      ['notes', { notes: 'Holiday' }],
+    ])('does not duplicate one whose %s was edited', async (_name, edit) => {
+      const { id } = await prepareDatabase();
+      const { added } = await importFile(id, [purchase, fee]);
+      const rows = await getAllTransactions();
+      await db.updateTransaction({
+        id: rows.find(t => t.amount === purchase.amount).id,
+        ...edit,
+      });
+
+      expect(added).toHaveLength(2);
+      const again = await importFile(id, [fee, purchase]);
+      expect(again.added).toEqual([]);
+      expect((await importFile(id, [purchase])).added).toEqual([]);
+    });
+
+    test('merges with a missing transaction that was added by hand', async () => {
+      const { id } = await prepareDatabase();
+      await importFile(id, [purchase]);
+      await db.insertTransaction({
+        account: id,
+        date: '2024-04-05',
+        amount: -150,
+      });
+
+      const file = [purchase, fee];
+      expect((await importFile(id, file)).added).toEqual([]);
+      expect((await importFile(id, file)).added).toEqual([]);
+      expect(await getAmounts()).toEqual([-5000, -150]);
+    });
+
+    test('treats an identical repeated line as the same transaction', async () => {
+      const { id } = await prepareDatabase();
+      await importFile(id, [purchase]);
+      const { added } = await importFile(id, [purchase, purchase]);
+      expect(added).toEqual([]);
+    });
+
+    test('does not bring back a deleted one when reimport is off', async () => {
+      const { id } = await prepareDatabase();
+      await importFile(id, [purchase, fee]);
+      const rows = await getAllTransactions();
+      await db.deleteTransaction(rows.find(t => t.amount === fee.amount));
+
+      const { added } = await importFile(id, [purchase, fee], {
+        reimportDeleted: false,
+      });
+      expect(added).toEqual([]);
+      expect(await getAmounts()).toEqual([-5000]);
+    });
   });
 
   describe('compareFuzzyMatchCandidates', () => {

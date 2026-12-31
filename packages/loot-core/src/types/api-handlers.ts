@@ -42,6 +42,7 @@ export type ImportTransactionsOpts = {
   dryRun?: boolean;
   reimportDeleted?: boolean;
   payeeNameNormalization?: PayeeNameNormalization;
+  allowReusedIds?: boolean;
 };
 
 export type ApiHandlers = {

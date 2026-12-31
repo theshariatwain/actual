@@ -625,6 +625,9 @@ export type MatchTransactionsOptions = {
   strictIdChecking?: boolean;
   reimportDeleted?: boolean;
   payeeNameNormalization?: PayeeNameNormalization;
+  // Set for bank files, whose IDs are not always unique. IDs from bank sync and
+  // the API are trusted, so a match may differ in date or amount.
+  allowReusedIds?: boolean;
 };
 
 export type ReconcileTransactionsOptions = MatchTransactionsOptions & {
@@ -655,6 +658,7 @@ export async function reconcileTransactions(
     updateDates = false,
     reimportDeleted,
     payeeNameNormalization,
+    allowReusedIds = false,
   }: ReconcileTransactionsOptions = {},
 ): Promise<ReconcileTransactionsResult> {
   logger.log('Performing transaction reconciliation');
@@ -674,6 +678,7 @@ export async function reconcileTransactions(
     strictIdChecking,
     reimportDeleted,
     payeeNameNormalization,
+    allowReusedIds,
   });
 
   // Finally, generate & commit the changes
@@ -840,6 +845,128 @@ export function compareFuzzyMatchCandidates(
   return aDistance - bDistance || aHasImportedId - bHasImportedId;
 }
 
+type ImportedIdCandidate = {
+  date: string;
+  amount?: number | null;
+  imported_id?: string | null;
+  imported_payee?: string | null;
+  notes?: string | null;
+};
+
+// Ranks how much an incoming transaction differs from a stored one with the
+// same bank ID. Lower is closer, and `null` means they are clearly different
+// transactions. The user may have edited the stored one, so a changed amount or
+// a small date shift is not enough on its own.
+function compareWithSameImportedId(
+  trans: ImportedIdCandidate,
+  row: db.DbViewTransaction,
+): number | null {
+  const daysApart = Math.abs(
+    monthUtils.differenceInCalendarDays(trans.date, db.fromDateRepr(row.date)),
+  );
+  const isAmountDifferent = (trans.amount ?? 0) !== (row.amount ?? 0);
+  const isPayeeDifferent =
+    !!trans.imported_payee &&
+    !!row.imported_payee &&
+    trans.imported_payee.trim().toLowerCase() !==
+      row.imported_payee.trim().toLowerCase();
+
+  if (
+    daysApart > 7 ||
+    (isAmountDifferent && (isPayeeDifferent || daysApart > 0))
+  ) {
+    return null;
+  }
+
+  // The amount outweighs the payee, and the payee outweighs the date. A live
+  // transaction only wins over a deleted one when all else is equal.
+  return (
+    (isAmountDifferent ? 100 : 0) +
+    (isPayeeDifferent ? 50 : 0) +
+    daysApart +
+    (row.tombstone ? 0.5 : 0)
+  );
+}
+
+// Some banks give the same ID to several transactions (e.g. a purchase and its
+// fee), so each stored transaction is matched to at most one of them.
+async function matchByImportedId<T extends ImportedIdCandidate>(
+  acctId: db.DbAccount['id'],
+  transactions: T[],
+  {
+    includeDeleted,
+    allowReusedIds,
+  }: { includeDeleted: boolean; allowReusedIds: boolean },
+): Promise<Map<T, db.DbViewTransaction>> {
+  const matches = new Map<T, db.DbViewTransaction>();
+  const table = includeDeleted ? 'v_transactions_internal' : 'v_transactions';
+
+  const transactionsById = new Map<string, T[]>();
+  for (const trans of transactions) {
+    if (trans.imported_id) {
+      const group = transactionsById.get(trans.imported_id);
+      if (group) {
+        group.push(trans);
+      } else {
+        transactionsById.set(trans.imported_id, [trans]);
+      }
+    }
+  }
+
+  for (const [importedId, group] of transactionsById) {
+    const rows = await db.all<db.DbViewTransaction>(
+      `SELECT * FROM ${table} WHERE imported_id = ? AND account = ?`,
+      [importedId, acctId],
+    );
+    if (rows.length === 0) {
+      continue;
+    }
+
+    if (!allowReusedIds) {
+      group.forEach(trans => matches.set(trans, rows[0]));
+      continue;
+    }
+
+    const pairs = group
+      .flatMap(trans =>
+        rows.map(row => ({
+          trans,
+          row,
+          difference: compareWithSameImportedId(trans, row),
+        })),
+      )
+      .filter(pair => pair.difference !== null)
+      .sort((a, b) => a.difference - b.difference);
+
+    const claimedRowIds = new Set<string>();
+    for (const { trans, row } of pairs) {
+      if (!matches.has(trans) && !claimedRowIds.has(row.id)) {
+        matches.set(trans, row);
+        claimedRowIds.add(row.id);
+      }
+    }
+
+    // An identical line with the same ID is the same transaction listed twice
+    for (const trans of group) {
+      if (!matches.has(trans)) {
+        const twin = group.find(
+          other =>
+            matches.has(other) &&
+            other.date === trans.date &&
+            other.amount === trans.amount &&
+            other.imported_payee === trans.imported_payee &&
+            other.notes === trans.notes,
+        );
+        if (twin) {
+          matches.set(trans, matches.get(twin));
+        }
+      }
+    }
+  }
+
+  return matches;
+}
+
 export async function matchTransactions(
   acctId,
   transactions,
@@ -848,6 +975,7 @@ export async function matchTransactions(
     strictIdChecking = true,
     reimportDeleted: reimportDeletedOverride,
     payeeNameNormalization,
+    allowReusedIds = false,
   }: MatchTransactionsOptions = {},
 ) {
   logger.log('Performing transaction reconciliation matching');
@@ -874,16 +1002,25 @@ export async function matchTransactions(
   const accounts: db.DbAccount[] = await db.getAccounts();
   const accountsMap = new Map(accounts.map(account => [account.id, account]));
 
-  const transactionsStep1 = [];
-  for (const {
-    payee_name,
-    trans: originalTrans,
-    subtransactions,
-  } of normalized) {
-    // Run the rules
-    const trans = await runRules(originalTrans, accountsMap);
+  const transactionsWithRules = [];
+  for (const { trans, ...rest } of normalized) {
+    transactionsWithRules.push({
+      ...rest,
+      trans: await runRules(trans, accountsMap),
+    });
+  }
 
-    let match: db.DbViewTransaction | null = null;
+  // First, match with an existing transaction's imported_id. This is the
+  // highest fidelity match and should always be attempted first.
+  const importedIdMatches = await matchByImportedId(
+    acctId,
+    transactionsWithRules.map(({ trans }) => trans),
+    { includeDeleted: !reimportDeleted, allowReusedIds },
+  );
+
+  const transactionsStep1 = [];
+  for (const { payee_name, trans, subtransactions } of transactionsWithRules) {
+    const match = importedIdMatches.get(trans) ?? null;
     let fuzzyDataset:
       | Pick<
           db.DbViewTransaction,
@@ -902,24 +1039,11 @@ export async function matchTransactions(
         >[]
       | null = null;
 
-    // First, match with an existing transaction's imported_id. This
-    // is the highest fidelity match and should always be attempted
-    // first.
-    if (trans.imported_id) {
-      const table = reimportDeleted
-        ? 'v_transactions'
-        : 'v_transactions_internal';
-      match = await db.first<db.DbViewTransaction>(
-        `SELECT * FROM ${table} WHERE imported_id = ? AND account = ?`,
-        [trans.imported_id, acctId],
-      );
+    if (match) {
+      hasMatched.add(match.id);
 
-      if (match) {
-        hasMatched.add(match.id);
-
-        if (isBankSyncAccount && match.is_parent) {
-          exactMatchedParentIds.add(match.id);
-        }
+      if (isBankSyncAccount && match.is_parent) {
+        exactMatchedParentIds.add(match.id);
       }
     }
 

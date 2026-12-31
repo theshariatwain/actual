@@ -244,7 +244,7 @@ export function useImportPreviewTransactionsMutation() {
           accountId,
           transactions,
           isPreview: true,
-          opts: reimportDeleted !== undefined ? { reimportDeleted } : undefined,
+          opts: { reimportDeleted, allowReusedIds: true },
         },
       );
 
@@ -311,7 +311,7 @@ export function useImportTransactionsMutation() {
         accountId,
         transactions,
         isPreview: false,
-        opts: reimportDeleted !== undefined ? { reimportDeleted } : undefined,
+        opts: { reimportDeleted, allowReusedIds: true },
       });
 
       errors.forEach(error => {
